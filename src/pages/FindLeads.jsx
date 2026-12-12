@@ -6,6 +6,15 @@ import * as db from '../lib/data.js';
 
 const options = ['dentist','doctor','restaurant','cafe','hotel','salon','gym','real_estate','tuition','coaching','interior','tours'];
 const EMPTY_ROWS = [];
+const MAX_RESULTS_STORAGE_KEY = 'quantaq.findLeads.maxResults';
+function loadSavedMaxResults() {
+  try {
+    const value = localStorage.getItem(MAX_RESULTS_STORAGE_KEY);
+    const numeric = Number(value);
+    return value && Number.isInteger(numeric) && numeric >= 1 && numeric <= 200 ? String(numeric) : '50';
+  } catch { return '50'; }
+}
+const validMaxResults = value => value !== '' && Number.isInteger(Number(value)) && Number(value) >= 1 && Number(value) <= 200;
 const label = value => ({ real_estate: 'Real estate', interior: 'Interior design', tours: 'Tours and travel', cafe: 'Cafe' }[value] || value.replaceAll('_', ' ').replace(/\b\w/g, char => char.toUpperCase()));
 const keyOf = row => String(row.external_id || `${row.name}:${row.phone || row.area || ''}`);
 
@@ -15,7 +24,8 @@ export default function FindLeads({ notice }) {
   const [category, setCategory] = useState('dentist');
   const [area, setArea] = useState('');
   const [radiusKm, setRadiusKm] = useState(5);
-  const [maxResults, setMaxResults] = useState(50);
+  const [maxResults, setMaxResults] = useState(loadSavedMaxResults);
+  const lastValidMaxResults = useRef(loadSavedMaxResults());
   const [findEmails, setFindEmails] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -42,6 +52,7 @@ export default function FindLeads({ notice }) {
 
   async function search(event) {
     event.preventDefault();
+    if (!validMaxResults(maxResults)) { document.getElementById('find-max')?.focus(); return; }
     setBusy(true); setError(''); setResult(null); setSummary(null); setSelected(new Set());
     try {
       try { localStorage.setItem('quantaq.findLeadsCity', city.trim()); } catch { /* Storage is optional. */ }
@@ -83,6 +94,22 @@ export default function FindLeads({ notice }) {
     setPasteOpen(true);
     window.setTimeout(() => { pasteSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); pasteSectionRef.current?.querySelector('textarea')?.focus(); }, 0);
   }
+  function changeMaxResults(value) {
+    const digits = value.replace(/\D/g, '').slice(0, 3);
+    setMaxResults(digits);
+    if (validMaxResults(digits)) {
+      lastValidMaxResults.current = digits;
+      try { localStorage.setItem(MAX_RESULTS_STORAGE_KEY, digits); } catch { /* Storage is optional. */ }
+    }
+  }
+  function blurMaxResults() {
+    if (maxResults === '') { setMaxResults(lastValidMaxResults.current); return; }
+    if (Number(maxResults) > 200) {
+      setMaxResults('200');
+      lastValidMaxResults.current = '200';
+      try { localStorage.setItem(MAX_RESULTS_STORAGE_KEY, '200'); } catch { /* Storage is optional. */ }
+    }
+  }
   function download() {
     if (!rows.length) return;
     const exportRows = rows.map(row => { const copy = { ...row }; delete copy.lat; delete copy.lon; delete copy.already; return copy; });
@@ -99,7 +126,7 @@ export default function FindLeads({ notice }) {
 
   return <div className="content find-leads-page">
     <div className="page-head"><div><h1 className="page-title">Find leads</h1><div className="subtitle">Discover businesses by city and category, then add them to your list.</div></div></div>
-    <form ref={formRef} className="card section-card find-form" onSubmit={search}>
+    <form ref={formRef} className="card section-card find-form" onSubmit={search} onKeyDown={event => { if (event.key === 'Enter' && event.target.tagName !== 'BUTTON') { event.preventDefault(); if (validMaxResults(maxResults)) event.currentTarget.requestSubmit(); } }}>
       <fieldset disabled={busy}>
       <div className="form-grid">
         <div className="form-field"><label htmlFor="find-city">City</label><input ref={cityRef} id="find-city" className="field" required value={city} onChange={e => setCity(e.target.value)} placeholder="e.g. Surat" /></div>
@@ -107,10 +134,10 @@ export default function FindLeads({ notice }) {
         <div className="form-field"><label htmlFor="find-category">Category</label><span className="select-wrap"><select id="find-category" className="select" value={category} onChange={e => setCategory(e.target.value)}>{options.map(item => <option value={item} key={item}>{label(item)}</option>)}</select></span></div>
         <div className="form-field"><label htmlFor="find-area">Area or locality (optional)</label><input id="find-area" className="field" value={area} onChange={e => setArea(e.target.value)} placeholder="e.g. Adajan" /></div>
         {area.trim() && <div className="form-field"><label htmlFor="find-radius">Search radius</label><span className="select-wrap"><select id="find-radius" className="select" value={radiusKm} onChange={e => setRadiusKm(e.target.value)}>{[1,3,5,10].map(value => <option key={value} value={value}>{value} km</option>)}</select></span></div>}
-        <div className="form-field"><label htmlFor="find-max">Max results</label><span className="select-wrap"><select id="find-max" className="select" value={maxResults} onChange={e => setMaxResults(e.target.value)}>{[50,100,200].map(value => <option key={value}>{value}</option>)}</select></span></div>
+        <div className="form-field"><label htmlFor="find-max">Number of leads</label><input id="find-max" className="field" type="text" inputMode="numeric" pattern="[0-9]*" maxLength={3} value={maxResults} onChange={event => changeMaxResults(event.target.value)} onBlur={blurMaxResults} aria-invalid={!validMaxResults(maxResults)} aria-describedby="find-max-help find-max-error"/><small id="find-max-help" className="muted">Type a number from 1 to 200</small>{!validMaxResults(maxResults) && <small id="find-max-error" className="field-error" role="alert">Enter a number from 1 to 200</small>}</div>
       </div>
       <label className="find-email-toggle"><input className="checkbox" type="checkbox" checked={findEmails} onChange={e => setFindEmails(e.target.checked)} /> Also look for email addresses on their websites</label>
-      <button type="submit" className="btn btn-primary" disabled={busy}><Search size={16}/>{busy ? 'Searching… this can take up to a minute when finding emails.' : 'Find leads'}</button>
+      <button type="submit" className="btn btn-primary" disabled={busy || !validMaxResults(maxResults)}><Search size={16}/>{busy ? 'Searching… this can take up to a minute when finding emails.' : 'Find leads'}</button>
       </fieldset>
     </form>
     {error && <div className="error-text find-error" role="alert"><b>Something went wrong</b><div>{error}</div><button className="btn" onClick={() => search({ preventDefault() {} })} disabled={busy}>Try again</button></div>}
