@@ -148,6 +148,39 @@ export async function importLeads(rows, onProgress = () => {}) {
   emitWhatsAppQueueChanged();
   return { imported, duplicates, failed: failures.length, failures };
 }
+export async function findLeads(criteria) {
+  const { data, error } = await supabase.functions.invoke('find-leads', { body: criteria });
+  if (error) {
+    let detail;
+    try { detail = await error.context?.json?.(); } catch { /* Function may return a non-JSON response. */ }
+    throw readableError(detail?.error || detail?.message || data?.error || error);
+  }
+  if (data?.error || data?.ok === false) throw readableError(data.error || 'Lead search failed. Please try again.');
+  return data;
+}
+export async function importFoundLeads(rows, onProgress = () => {}) {
+  let inserted = 0;
+  let skipped = 0;
+  let total = 0;
+  for (let offset = 0; offset < rows.length; offset += 200) {
+    const batch = rows.slice(offset, offset + 200).map(row => Object.fromEntries(
+      ['name','phone','email','category','city','area','address','website','website_status','maps_link','source_sheet','external_id','notes']
+        .filter(key => row[key] !== undefined)
+        .map(key => [key, typeof row[key] === 'string' && !row[key].trim() ? null : row[key]])
+    ));
+    try {
+      const result = ensure(await supabase.rpc('import_leads', { p_rows: batch }));
+      total += Number(result?.total ?? batch.length);
+      inserted += Number(result?.inserted || 0);
+      skipped += Number(result?.skipped || 0);
+      onProgress(Math.min(offset + batch.length, rows.length), rows.length);
+    } catch (error) {
+      throw new Error(`Import stopped after ${inserted} imported and ${skipped} duplicates: ${readableError(error).message}`);
+    }
+  }
+  emitWhatsAppQueueChanged();
+  return { total, inserted, skipped };
+}
 export async function updateLead(id, patch) {
   const updated = ensure(await supabase.from('leads').update(leadWritePayload(patch)).eq('id', id).select(LEAD_COLUMNS).single());
   if (['status', 'do_not_contact', 'wa_step', 'phone'].some(key => Object.hasOwn(patch || {}, key))) emitWhatsAppQueueChanged();

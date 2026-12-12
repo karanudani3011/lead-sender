@@ -1,17 +1,18 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { BrowserRouter, Link, NavLink, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { Activity, ArrowLeft, CalendarClock, Check, Clock3, Copy, FileSpreadsheet, LayoutDashboard, Mail, MapPin, MessageCircle, Phone, Search, Settings as SettingsIcon, Upload, Users, Star } from 'lucide-react';
+import { Activity, ArrowLeft, CalendarClock, Check, Clock3, Copy, FileSpreadsheet, LayoutDashboard, Mail, MapPin, MapPinned, MessageCircle, Phone, Search, Settings as SettingsIcon, Upload, Users, Star } from 'lucide-react';
 import Logo from './components/Logo.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 import * as db from './lib/data.js';
 import { categories } from './lib/templates.js';
 import { guessMapping, normalizeCategory, prepareRows, readWorkbook } from './lib/excel.js';
 import { AuthContext } from './AuthContext.jsx';
+import FindLeads from './pages/FindLeads.jsx';
 
 const labels = { real_estate: 'Real estate', tours: 'Tours', dentist: 'Dentist', doctor: 'Doctor', cafe: 'Cafe' };
 const readable = value => labels[value] || String(value || '').replaceAll('_', ' ').replace(/\b\w/g, c => c.toUpperCase());
 const prettyStep = step => step === 'followup1' ? 'Follow-up 1' : step === 'followup2' ? 'Follow-up 2' : 'First message';
-const routes = [['Overview', '/', LayoutDashboard], ['WhatsApp queue', '/whatsapp', MessageCircle], ['Leads', '/leads', Users], ['Upload Excel', '/upload', Upload], ['Follow-ups', '/follow-ups', CalendarClock], ['Templates', '/templates', FileSpreadsheet], ['History', '/history', Clock3], ['Settings', '/settings', SettingsIcon]];
+const routes = [['Overview', '/', LayoutDashboard], ['WhatsApp queue', '/whatsapp', MessageCircle], ['Leads', '/leads', Users], ['Find leads', '/find-leads', MapPinned], ['Upload Excel', '/upload', Upload], ['Follow-ups', '/follow-ups', CalendarClock], ['Templates', '/templates', FileSpreadsheet], ['History', '/history', Clock3], ['Settings', '/settings', SettingsIcon]];
 const safeError = error => error?.message || 'Something went wrong. Please try again.';
 const openedAt = Date.now();
 const seededSessions = new Set();
@@ -22,7 +23,7 @@ function PageTitle() {
   const location = useLocation();
   useEffect(() => {
     const path = location.pathname;
-    const title = path === '/login' ? 'Sign in' : path === '/' ? 'Overview' : path.startsWith('/leads/') ? 'Leads' : ({ '/whatsapp': 'WhatsApp queue', '/leads': 'Leads', '/upload': 'Upload Excel', '/follow-ups': 'Follow-ups', '/templates': 'Templates', '/history': 'History', '/settings': 'Settings' }[path] || 'Overview');
+    const title = path === '/login' ? 'Sign in' : path === '/' ? 'Overview' : path.startsWith('/leads/') ? 'Leads' : ({ '/whatsapp': 'WhatsApp queue', '/leads': 'Leads', '/find-leads': 'Find leads', '/upload': 'Upload Excel', '/follow-ups': 'Follow-ups', '/templates': 'Templates', '/history': 'History', '/settings': 'Settings' }[path] || 'Overview');
     document.title = `${title} · Quantaq Tech`;
   }, [location.pathname]);
   return null;
@@ -70,7 +71,7 @@ export default function App() {
   const updateWaDailyTarget = value => setWaDailyTarget(db.saveWhatsAppDailyTarget(value));
   const updateWhatsAppOpenMode = value => setWhatsAppOpenMode(db.saveWhatsAppOpenMode(value));
   const authValue = { session, profile, setProfile, settings: workspaceSettings, setSettings, waDailyTarget, setWaDailyTarget: updateWaDailyTarget, whatsAppOpenMode, setWhatsAppOpenMode: updateWhatsAppOpenMode };
-  return <AuthContext.Provider value={authValue}><BrowserRouter><PageTitle />{session ? <Routes><Route path="/login" element={<RedirectHome />} /><Route element={<Shell profile={profile ? { ...profile, email: profile.email || session.user.email } : { email: session.user.email }} onSignOut={() => db.signOut().catch(error => notice(safeError(error)))} />}><Route element={<ErrorBoundary showOverview><Outlet /></ErrorBoundary>}><Route path="/" element={<Dashboard settings={workspaceSettings} waDailyTarget={waDailyTarget} />} /><Route path="/whatsapp" element={<WhatsAppQueue settings={workspaceSettings} waDailyTarget={waDailyTarget} whatsAppOpenMode={whatsAppOpenMode} notice={notice} />} /><Route path="/leads" element={<Leads notice={notice} />} /><Route path="/leads/:id" element={<Detail settings={workspaceSettings} notice={notice} whatsAppOpenMode={whatsAppOpenMode} />} /><Route path="/upload" element={<UploadPage notice={notice} />} /><Route path="/follow-ups" element={<FollowUps settings={workspaceSettings} notice={notice} />} /><Route path="/templates" element={<Templates notice={notice} settings={workspaceSettings} />} /><Route path="/history" element={<History />} /><Route path="/settings" element={<Settings settings={workspaceSettings} setSettings={setSettings} notice={notice} waDailyTarget={waDailyTarget} setWaDailyTarget={updateWaDailyTarget} whatsAppOpenMode={whatsAppOpenMode} setWhatsAppOpenMode={updateWhatsAppOpenMode} />} /><Route path="*" element={<RedirectHome />} /></Route></Route></Routes> : <Routes><Route path="/login" element={<Login notice={notice} />} /><Route path="*" element={<RedirectLogin />} /></Routes>}{toast && <div className="toast" role="status">{toast}</div>}</BrowserRouter></AuthContext.Provider>;
+  return <AuthContext.Provider value={authValue}><BrowserRouter><PageTitle />{session ? <Routes><Route path="/login" element={<RedirectHome />} /><Route element={<Shell profile={profile ? { ...profile, email: profile.email || session.user.email } : { email: session.user.email }} onSignOut={() => db.signOut().catch(error => notice(safeError(error)))} />}><Route element={<ErrorBoundary showOverview><Outlet /></ErrorBoundary>}><Route path="/" element={<Dashboard settings={workspaceSettings} waDailyTarget={waDailyTarget} />} /><Route path="/whatsapp" element={<WhatsAppQueue settings={workspaceSettings} waDailyTarget={waDailyTarget} whatsAppOpenMode={whatsAppOpenMode} notice={notice} />} /><Route path="/leads" element={<Leads notice={notice} />} /><Route path="/leads/:id" element={<Detail settings={workspaceSettings} notice={notice} whatsAppOpenMode={whatsAppOpenMode} />} /><Route path="/find-leads" element={<FindLeads notice={notice} />} /><Route path="/upload" element={<UploadPage notice={notice} />} /><Route path="/follow-ups" element={<FollowUps settings={workspaceSettings} notice={notice} />} /><Route path="/templates" element={<Templates notice={notice} settings={workspaceSettings} />} /><Route path="/history" element={<History />} /><Route path="/settings" element={<Settings settings={workspaceSettings} setSettings={setSettings} notice={notice} waDailyTarget={waDailyTarget} setWaDailyTarget={updateWaDailyTarget} whatsAppOpenMode={whatsAppOpenMode} setWhatsAppOpenMode={updateWhatsAppOpenMode} />} /><Route path="*" element={<RedirectHome />} /></Route></Route></Routes> : <Routes><Route path="/login" element={<Login notice={notice} />} /><Route path="*" element={<RedirectLogin />} /></Routes>}{toast && <div className="toast" role="status">{toast}</div>}</BrowserRouter></AuthContext.Provider>;
 }
 function RedirectHome() { const navigate = useNavigate(); useEffect(() => navigate('/', { replace: true }), [navigate]); return null; }
 function RedirectLogin() { const navigate = useNavigate(); useEffect(() => navigate('/login', { replace: true }), [navigate]); return null; }
